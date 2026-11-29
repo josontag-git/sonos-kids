@@ -57,6 +57,7 @@ jobs:
           gcloud config set project "$PROJECT_ID"
           gcloud services enable \
             cloudresourcemanager.googleapis.com \
+            cloudbilling.googleapis.com \
             compute.googleapis.com \
             firestore.googleapis.com \
             secretmanager.googleapis.com \
