@@ -1,0 +1,119 @@
+name: Deploy auf Firebase
+
+# Läuft bei jedem Push auf main und kann in GitHub unter "Actions" auch per Knopf
+# gestartet werden. Benötigte Repository-Secrets (Settings → Secrets → Actions):
+#   GCP_SA_KEY           JSON-Schlüssel eines Google-Service-Accounts (Rolle "Inhaber")
+#   SONOS_CLIENT_ID      Key aus dem Sonos-Developer-Portal
+#   SONOS_CLIENT_SECRET  Secret aus dem Sonos-Developer-Portal
+#   PARENT_PIN           Eltern-PIN (nur Ziffern)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  PROJECT_ID: sonos-kids
+  REGION: europe-west1
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.c.outputs.ready }}
+    steps:
+      - id: c
+        env:
+          KEY: ${{ secrets.GCP_SA_KEY }}
+        run: |
+          if [ -n "$KEY" ]; then echo "ready=true" >> "$GITHUB_OUTPUT"; else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::GCP_SA_KEY fehlt noch, Deploy wird übersprungen (siehe SETUP.md)."
+          fi
+
+  deploy:
+    needs: check
+    if: needs.check.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Google-APIs aktivieren
+        run: |
+          gcloud config set project "$PROJECT_ID"
+          gcloud services enable \
+            cloudresourcemanager.googleapis.com \
+            firestore.googleapis.com \
+            secretmanager.googleapis.com \
+            cloudfunctions.googleapis.com \
+            cloudbuild.googleapis.com \
+            artifactregistry.googleapis.com \
+            run.googleapis.com \
+            eventarc.googleapis.com \
+            pubsub.googleapis.com \
+            firebasehosting.googleapis.com \
+            firebaseextensions.googleapis.com
+
+      - name: Firestore-Datenbank anlegen (falls noch nicht da)
+        run: |
+          if ! gcloud firestore databases describe --database="(default)" >/dev/null 2>&1; then
+            gcloud firestore databases create --location="$REGION" --type=firestore-native
+          fi
+
+      - name: Build-Berechtigung für Cloud Functions
+        run: |
+          NUM=$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')
+          for ROLE in roles/cloudbuild.builds.builder roles/logging.logWriter roles/artifactregistry.writer roles/storage.objectViewer; do
+            gcloud projects add-iam-policy-binding "$PROJECT_ID" \
+              --member="serviceAccount:${NUM}-compute@developer.gserviceaccount.com" \
+              --role="$ROLE" --condition=None --quiet >/dev/null
+          done
+
+      - name: Secrets in den Secret Manager übertragen
+        env:
+          SONOS_CLIENT_ID: ${{ secrets.SONOS_CLIENT_ID }}
+          SONOS_CLIENT_SECRET: ${{ secrets.SONOS_CLIENT_SECRET }}
+          PARENT_PIN: ${{ secrets.PARENT_PIN }}
+        run: |
+          for NAME in SONOS_CLIENT_ID SONOS_CLIENT_SECRET PARENT_PIN; do
+            VALUE="${!NAME}"
+            if [ -z "$VALUE" ]; then echo "::error::GitHub-Secret $NAME fehlt"; exit 1; fi
+            if ! gcloud secrets describe "$NAME" >/dev/null 2>&1; then
+              gcloud secrets create "$NAME" --replication-policy=automatic
+            fi
+            CURRENT=$(gcloud secrets versions access latest --secret="$NAME" 2>/dev/null || true)
+            if [ "$CURRENT" != "$VALUE" ]; then
+              printf '%s' "$VALUE" | gcloud secrets versions add "$NAME" --data-file=-
+              echo "$NAME aktualisiert"
+            else
+              echo "$NAME unverändert"
+            fi
+          done
+
+      - name: Abhängigkeiten installieren
+        run: |
+          npm install -g firebase-tools@14
+          cd functions && npm ci
+
+      - name: Tests
+        run: cd functions && npm test
+
+      - name: Deploy
+        run: firebase deploy --project "$PROJECT_ID" --non-interactive --force
+
+      - name: App-Adresse
+        run: echo "::notice::Fertig! https://${PROJECT_ID}.web.app"

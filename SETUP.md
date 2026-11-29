@@ -1,7 +1,7 @@
 # Einrichtung: Lottas Musik (Projekt `sonos-kids`)
 
 Die App läuft danach unter **https://sonos-kids.web.app**. Du brauchst nur einen
-Browser, alles Weitere läuft in Google Cloud.
+Browser, das Hochladen übernimmt GitHub.
 
 Bereits erledigt:
 
@@ -11,68 +11,50 @@ Bereits erledigt:
 
 ---
 
-## 1. Firebase vorbereiten (ca. 5 Min.)
+## 1. Tarif Blaze aktivieren (1 Min.)
 
-1. <https://console.firebase.google.com/project/sonos-kids/usage/details> öffnen und auf den
-   Tarif **Blaze** wechseln. Das ist nötig für Cloud Functions und den Secret Manager.
-   Bei einer Familie bleibt die Nutzung praktisch immer im kostenlosen Kontingent.
-   Tipp: dabei ein **Budget** (z. B. 1 €) mit E-Mail-Warnung setzen.
-2. <https://console.firebase.google.com/project/sonos-kids/firestore> öffnen
-   → **Datenbank erstellen** → Standort `europe-west1` (oder `eur3`) → **Produktionsmodus** → Erstellen.
+<https://console.firebase.google.com/project/sonos-kids/usage/details> öffnen und auf
+**Blaze** wechseln. Das ist nötig für Cloud Functions und den Secret Manager. Für eine
+Familie bleibt die Nutzung praktisch immer im kostenlosen Kontingent. Tipp: dabei ein
+**Budget** (z. B. 1 €) mit E-Mail-Warnung setzen.
 
-## 2. App hochladen in der Cloud Shell (ca. 10 Min.)
+## 2. Automatisches Hochladen über GitHub einrichten (ca. 10 Min., ohne Shell)
 
-1. <https://shell.cloud.google.com> öffnen (gleiches Google-Konto wie Firebase).
-   `git`, `node` und `firebase` sind dort schon installiert.
-2. Weil das Repo privat ist, zuerst bei GitHub anmelden:
+Danach baut GitHub die App bei jeder Änderung selbst und lädt sie zu Firebase hoch.
+Firestore, APIs und Berechtigungen richtet der Ablauf automatisch ein.
 
-   ```bash
-   gh auth login
-   ```
+**a) Schlüssel für GitHub erstellen (Google Cloud)**
 
-   Auswahl: **GitHub.com** → **HTTPS** → **Y** → **Login with a web browser**,
-   Code kopieren, Link öffnen, Code einfügen. (Ist das Repo öffentlich, entfällt dieser Schritt.)
+1. <https://console.cloud.google.com/iam-admin/serviceaccounts/create?project=sonos-kids> öffnen.
+2. Name: `github-deploy` → **Erstellen und fortfahren**.
+3. Rolle: **Basic → Inhaber** (englisch „Owner“) → **Weiter** → **Fertig**.
+4. In der Liste auf `github-deploy@…` klicken → Reiter **Schlüssel** →
+   **Schlüssel hinzufügen → Neuen Schlüssel erstellen → JSON** → **Erstellen**.
+   Eine `.json`-Datei wird heruntergeladen. Sie ist ein Generalschlüssel für das
+   Projekt: nicht weitergeben und nach Schritt b) löschen.
 
-   Danach die Befehle **einzeln** einfügen und jeweils warten, bis der vorige fertig ist:
+**b) Vier Secrets in GitHub eintragen**
 
-   ```bash
-   git clone https://github.com/josontag-git/sonos-kids.git
-   cd sonos-kids
-   firebase login --no-localhost
-   ```
+<https://github.com/josontag-git/sonos-kids/settings/secrets/actions/new> öffnen und
+viermal ein **Repository secret** anlegen (Name exakt so schreiben):
 
-   Beim Login: Frage nach Gemini mit **n** beantworten, Link öffnen, anmelden, den angezeigten Code zurück in die Cloud Shell kopieren.
+| Name | Wert |
+| --- | --- |
+| `GCP_SA_KEY` | kompletter Inhalt der `.json`-Datei (mit einem Texteditor öffnen, alles kopieren) |
+| `SONOS_CLIENT_ID` | **Key** aus dem Sonos-Portal (Integration „Sonos Kids“ → API Keys) |
+| `SONOS_CLIENT_SECRET` | **Secret** aus dem Sonos-Portal |
+| `PARENT_PIN` | deine Eltern-PIN, nur Ziffern |
 
-3. Jetzt die drei Geheimnisse setzen. Jeder Befehl fragt nach einem Wert, den du
-   einfügst und mit Enter bestätigst (die Eingabe ist unsichtbar, das ist normal):
+GitHub-Secrets sind auch bei einem öffentlichen Repo nicht sichtbar.
 
-   ```bash
-   firebase functions:secrets:set SONOS_CLIENT_ID
-   ```
-   → den **Key** aus dem Sonos-Portal einfügen (Integration „Sonos Kids“ → API Keys)
+**c) Hochladen starten**
 
-   ```bash
-   firebase functions:secrets:set SONOS_CLIENT_SECRET
-   ```
-   → das **Secret** aus dem Sonos-Portal einfügen
+<https://github.com/josontag-git/sonos-kids/actions/workflows/deploy.yml> öffnen →
+**Run workflow** → **Run workflow**. Nach ca. 5 Minuten ist alles grün und die App
+läuft unter https://sonos-kids.web.app.
 
-   ```bash
-   firebase functions:secrets:set PARENT_PIN
-   ```
-   → deine Eltern-PIN, **nur Ziffern**, z. B. 4 bis 6 Stellen
-
-   Falls Firebase fragt, ob die Secret-Manager-API aktiviert werden soll: **y**.
-
-4. Hochladen:
-
-   ```bash
-   (cd functions && npm install)
-   firebase deploy
-   ```
-
-   Fragen nach dem Aktivieren von APIs (Cloud Functions, Cloud Build, Artifact Registry …)
-   jeweils mit **y** bestätigen. Der erste Deploy dauert ein paar Minuten.
-   Fertig ist es, wenn `Deploy complete!` erscheint.
+> Alternative mit Shell: in der Google Cloud Shell `git clone`, `firebase login --no-localhost`,
+> `firebase functions:secrets:set …` (für die drei Werte) und `firebase deploy`.
 
 ## 3. Tablet einrichten (ca. 5 Min.)
 
@@ -102,8 +84,8 @@ keine freie Suche, nur die Kacheln, die ihr freigebt.
 
 ## Später ändern
 
-- **PIN ändern:** in der Cloud Shell `cd sonos-kids`, dann `firebase functions:secrets:set PARENT_PIN` und `firebase deploy --only functions`.
-- **Update einspielen:** `cd sonos-kids && git pull && firebase deploy`.
+- **PIN ändern:** GitHub-Secret `PARENT_PIN` aktualisieren und unter Actions **Run workflow** starten.
+- **Update einspielen:** passiert automatisch bei jeder Änderung auf `main`.
 - **Gerät sperren:** im Eltern-Bereich unter „Freigeschaltete Geräte“ entfernen.
 - **Logs bei Problemen:** <https://console.cloud.google.com/run?project=sonos-kids> → Dienst `api` → Logs.
 
@@ -112,7 +94,7 @@ keine freie Suche, nur die Kacheln, die ihr freigebt.
 | Problem | Lösung |
 | --- | --- |
 | Sonos meldet „redirect_uri mismatch“ | Im Sonos-Portal muss exakt `https://sonos-kids.web.app/api/sonos/callback` stehen (ohne `/` am Ende). |
-| Deploy meldet „Blaze plan required“ | Schritt 1.1 (Tarif Blaze) fehlt noch. |
+| Deploy meldet „Blaze plan required“ oder „billing“ | Schritt 1 (Tarif Blaze) fehlt noch. |
 | „Sonos ist noch nicht verbunden“ | Im Eltern-Bereich „Mit Sonos verbinden“ bzw. „Neu verbinden“. |
 | Kachel ohne Bild | Manche Favoriten liefern kein Cover, dann erscheint ein Emoji. |
 | Raum fehlt | Lautsprecher einschalten, im Eltern-Bereich anhaken und speichern. |
