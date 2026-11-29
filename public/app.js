@@ -28,7 +28,7 @@ const ICONS = {
   volHigh: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9.5h3.5L11 5.5v13l-4.5-4H3z"/><path d="M14.5 9.5a3.5 3.5 0 0 1 0 5"/><path d="M17.5 6.5a7.5 7.5 0 0 1 0 11"/></svg>',
 };
 
-const APP_VERSION = "1.2.0";
+const APP_VERSION = "1.2.1";
 const APP_BUILD = "__BUILD__"; // wird beim Deploy durch Commit und Datum ersetzt
 
 const FALLBACK_EMOJIS = ["🎵", "🦄", "🐻", "🚀", "🌈", "🐳", "🦊", "🐞", "🎈", "⭐"];
@@ -373,8 +373,13 @@ function renderKids() {
     const b = document.createElement("button");
     b.className = "tile folder" + (f.items.some((it) => `${it.type}:${it.id}` === lastTapped) ? " active" : "");
     b.style.background = colors[i % colors.length];
-    const img = f.items.find((it) => it.imageUrl);
-    b.innerHTML = coverHtml(img && img.imageUrl, "cover", "📚") +
+    // Collage aus bis zu 4 Covern der Serie
+    const imgs = f.items.map((it) => it.imageUrl).filter(Boolean).slice(0, 4);
+    const cells = imgs.length ? Array.from({ length: 4 }, (_, k) => imgs[k % imgs.length]) : [];
+    const collage = cells.length
+      ? `<div class="collage">${cells.map((u) => `<img src="${esc(u)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">`).join("")}</div>`
+      : `<div class="placeholder">📚</div>`;
+    b.innerHTML = collage +
       `<span class="count">${f.items.length}</span>` +
       `<div class="name"><span>${esc(f.name)}</span><small>${f.items.length} Folgen ▾</small></div>`;
     b.setAttribute("aria-expanded", "false");

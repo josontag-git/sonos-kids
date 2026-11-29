@@ -538,3 +538,13 @@ select, .textin { font: inherit; padding: 10px 14px; border-radius: 14px; border
   .player .version { grid-area: ver; margin-top: 4px; }
   .player .ctl.big { width: 84px; height: 84px; }
 }
+
+/* Ordner-Kachel: Collage aus den Covern der Serie */
+.tile .collage {
+  position: absolute; inset: 0;
+  display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 3px;
+  border-radius: var(--radius-l); overflow: hidden; background: rgba(255, 255, 255, 0.6);
+}
+.tile .collage img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.theme-mono .tile .collage img { filter: grayscale(1); }
+.tile.folder .name { background: linear-gradient(180deg, transparent, rgba(20, 20, 40, 0.75) 45%); }

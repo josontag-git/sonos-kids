@@ -13,9 +13,9 @@ const DEFAULT_SETTINGS = {
 };
 
 // ---- Serien automatisch erkennen ------------------------------------------
-// Reihenfolge: eigener Ordner der Eltern > Interpret (beim Abspielen gelernt
-// oder aus der Sonos-Beschreibung) > gemeinsames Stichwort im Namen
-// (z. B. "Conni") > gemeinsamer Namensanfang ("Bibi: …").
+// Reihenfolge: eigener Ordner der Eltern > gemeinsames Stichwort im Namen
+// (z. B. "Conni") > Interpret (beim Abspielen gelernt oder aus der
+// Sonos-Beschreibung) > gemeinsamer Namensanfang ("Bibi: …").
 
 const STOPWORDS = new Set((
   "der die das den dem des ein eine einer eines und oder mit im in am an auf aus bei für fur von vom zum zur " +
@@ -38,6 +38,9 @@ function artistFromDescription(desc) {
   d = d.replace(/^(album|alben|playlist|playliste|hörbuch|audiobook|song|titel|single|ep)\s+(von|by)\s+/i, "");
   d = d.split(/\s[·•|]\s|,\s/)[0].trim();
   if (!d || GENERIC_DESC.test(d) || d.length > 40) return null;
+  // "Aus Amazon Music", "From Spotify", "Über TuneIn" usw. nennen nur den Dienst
+  if (/^(aus|from|von|via|über|on|in|bei)\s/i.test(d)) return null;
+  if (/amazon|spotify|tunein|apple music|deezer|sonos|youtube|tidal|soundcloud|audible|napster|qobuz|radio/i.test(d)) return null;
   return d;
 }
 
@@ -84,14 +87,16 @@ function assignFolders(items, manual = {}, learned = {}) {
     const m = String(manual[it.id] || "").trim();
     if (m === "-") return { ...it, folder: null };
     if (m) return { ...it, folder: m };
-    const artist = artistOf(it);
-    if (artist && artistCounts[normKey(artist)] >= 2) return { ...it, folder: artist };
+    // 1. gemeinsames Stichwort im Titel (z. B. "Conni")
     let best = null;
     for (const w of nameWords(it.name)) {
       const c = wordCounts[normKey(w)];
       if (c >= 2 && (!best || c > best.c)) best = { w, c };
     }
     if (best) return { ...it, folder: best.w };
+    // 2. gleicher Interpret (gelernt oder aus der Beschreibung), z. B. "Barbie"
+    const artist = artistOf(it);
+    if (artist && artistCounts[normKey(artist)] >= 2) return { ...it, folder: artist };
     const p = namePrefix(it.name);
     return { ...it, folder: p && prefixCounts[normKey(p)] >= 2 ? p : null };
   });
@@ -233,7 +238,7 @@ function createApp(deps) {
     if (!artist || artist.length > 60) return;
     const snap = await appDoc("lastPlayed").get();
     const lp = snap.exists ? snap.data()[groupId] : null;
-    if (!lp || now() - lp.at > 10 * 60 * 1000) return;
+    if (!lp || now() - lp.at > 3 * 60 * 1000) return;
     const learned = await getLearned();
     if (learned[lp.favoriteId] === artist) return;
     await appDoc("learned").set({ [lp.favoriteId]: artist }, { merge: true });

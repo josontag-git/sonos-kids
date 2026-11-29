@@ -41,6 +41,10 @@ test("Serien aus Stichwort, gelerntem Interpret und Beschreibung", () => {
   assert.equal(r.b1, "Barbie"); assert.equal(r.b3, "Barbie");
   assert.equal(r.r1, null);
   assert.equal(r.x1, "Rolf Zuckowski"); assert.equal(r.x2, "Rolf Zuckowski");
+  // Dienst-Beschreibungen wie "Aus Amazon Music" bilden keinen Ordner
+  const amz = items.map((i) => (i.id[0] === "c" || i.id[0] === "b" ? { ...i, description: "Aus Amazon Music" } : i));
+  const r3 = Object.fromEntries(assignFolders(amz, {}, learned).map((i) => [i.id, i.folder]));
+  assert.equal(r3.c1, "Conni"); assert.equal(r3.b1, "Barbie");
   // ohne gelernten Interpreten keine falsche "Folge"-Gruppe
   const r2 = Object.fromEntries(assignFolders(items, {}, {}).map((i) => [i.id, i.folder]));
   assert.equal(r2.b1, null);
