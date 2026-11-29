@@ -118,6 +118,12 @@ jobs:
       - name: Tests
         run: cd functions && npm test
 
+      - name: Versionsnummer eintragen
+        run: |
+          BUILD="${GITHUB_SHA::7} · $(TZ=Europe/Berlin date +%d.%m.%Y)"
+          sed -i "s/__BUILD__/${BUILD}/" public/app.js
+          grep -n "APP_BUILD =" public/app.js
+
       - name: Deploy
         run: firebase deploy --project "$PROJECT_ID" --non-interactive --force
 

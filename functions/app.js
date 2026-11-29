@@ -9,7 +9,45 @@ const DEFAULT_SETTINGS = {
   showPlaylists: false,
   hiddenPlaylistIds: [],
   roomEmojis: {}, // playerId -> Emoji
+  folders: {}, // favoriteId -> Ordnername ("" = automatisch, "-" = kein Ordner)
 };
+
+// Ordner automatisch aus gemeinsamen Namensanfängen bilden,
+// z. B. "Conni – Folge 1" und "Conni – Folge 2" → Ordner "Conni".
+function namePrefix(name) {
+  const m = String(name || "").split(/\s[-–—|:]\s|:\s/);
+  return m.length > 1 ? m[0].trim() : null;
+}
+
+function assignFolders(items, manual = {}) {
+  const counts = {};
+  for (const it of items) {
+    const p = namePrefix(it.name);
+    if (p) counts[p.toLowerCase()] = (counts[p.toLowerCase()] || 0) + 1;
+  }
+  return items.map((it) => {
+    const m = (manual[it.id] || "").trim();
+    if (m === "-") return { ...it, folder: null };
+    if (m) return { ...it, folder: m };
+    const p = namePrefix(it.name);
+    return { ...it, folder: p && counts[p.toLowerCase()] >= 2 ? p : null };
+  });
+}
+
+// Bestes Bild aus den Sonos-Metadaten; http wird auf https gehoben,
+// damit der Browser es auf der https-Seite anzeigt.
+function pickImage(...candidates) {
+  const urls = [];
+  for (const c of candidates) {
+    if (!c) continue;
+    if (typeof c === "string") urls.push(c);
+    else if (Array.isArray(c)) c.forEach((i) => i && i.url && urls.push(i.url));
+  }
+  const https = urls.find((u) => u.startsWith("https://"));
+  if (https) return https;
+  const http = urls.find((u) => u.startsWith("http://") && !/^http:\/\/(\d+\.){3}\d+/.test(u));
+  return http ? http.replace(/^http:/, "https:") : null;
+}
 
 const SESSION_TTL_MS = 30 * 60 * 1000;
 const STATE_TTL_MS = 10 * 60 * 1000;
@@ -195,10 +233,10 @@ function createApp(deps) {
           households: households.map((h) => ({ id: h.id, name: h.name || h.id })),
           householdId: hh,
           players: (groups.players || []).map((p) => ({ id: p.id, name: p.name })),
-          favorites: (favs.items || []).map((f) => ({
-            id: f.id, name: f.name, imageUrl: f.imageUrl || null,
+          favorites: assignFolders((favs.items || []).map((f) => ({
+            id: f.id, name: f.name, imageUrl: pickImage(f.imageUrl, f.images),
             service: f.service ? f.service.name : null,
-          })),
+          })), {}),
           playlists: (lists.playlists || []).map((p) => ({ id: p.id, name: p.name })),
         });
       } catch (e) {
@@ -221,10 +259,20 @@ function createApp(deps) {
         Object.entries(b.roomEmojis).slice(0, 50).map(([k, v]) => [String(k), String(v).slice(0, 8)])
       );
     }
+    if (b.folders && typeof b.folders === "object") {
+      update.folders = Object.fromEntries(
+        Object.entries(b.folders).slice(0, 500)
+          .map(([k, v]) => [String(k), String(v).trim().slice(0, 40)])
+          .filter(([, v]) => v)
+      );
+    }
     if (b.householdId) {
       await appDoc("sonos").set({ householdId: String(b.householdId) }, { merge: true });
     }
-    await appDoc("settings").set(update, { merge: true });
+    // Komplett schreiben statt mergen, damit entfernte Ordner/Emojis wirklich verschwinden
+    // (Firestore würde verschachtelte Maps sonst zusammenführen).
+    const current = await getSettings();
+    await appDoc("settings").set({ ...current, ...update });
     res.json({ settings: await getSettings() });
   }));
 
@@ -297,12 +345,15 @@ function createApp(deps) {
     const items = [
       ...(favs.items || [])
         .filter((f) => !settings.hiddenFavoriteIds.includes(f.id))
-        .map((f) => ({ type: "favorite", id: f.id, name: f.name, imageUrl: f.imageUrl || null })),
+        .map((f) => ({
+          type: "favorite", id: f.id, name: f.name,
+          imageUrl: pickImage(f.imageUrl, f.images),
+        })),
       ...(lists.playlists || [])
         .filter((p) => !settings.hiddenPlaylistIds.includes(p.id))
         .map((p) => ({ type: "playlist", id: p.id, name: p.name, imageUrl: null })),
     ];
-    res.json({ rooms, items, maxVolume: settings.maxVolume });
+    res.json({ rooms, items: assignFolders(items, settings.folders), maxVolume: settings.maxVolume });
   }));
 
   app.get("/api/kid/state", requireDevice, wrap(async (req, res) => {
@@ -326,7 +377,11 @@ function createApp(deps) {
         playback.playbackState === "PLAYBACK_STATE_BUFFERING",
       title: track.name || container.name || null,
       artist: (track.artist && track.artist.name) || null,
-      imageUrl: track.imageUrl || container.imageUrl || null,
+      album: (track.album && track.album.name) || container.name || null,
+      imageUrl: pickImage(
+        track.imageUrl, track.images, track.album && track.album.imageUrl,
+        container.imageUrl, container.images
+      ),
       canSkip: !!(playback.availablePlaybackActions && playback.availablePlaybackActions.canSkip),
       volume,
       maxVolume: settings.maxVolume,
@@ -408,4 +463,4 @@ function wrap(fn) {
   return (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 }
 
-module.exports = { createApp, DEFAULT_SETTINGS, sha256 };
+module.exports = { createApp, DEFAULT_SETTINGS, sha256, assignFolders, pickImage };
