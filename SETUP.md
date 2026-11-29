@@ -24,7 +24,16 @@ Bereits erledigt:
 
 1. <https://shell.cloud.google.com> öffnen (gleiches Google-Konto wie Firebase).
    `git`, `node` und `firebase` sind dort schon installiert.
-2. Die Befehle **einzeln** einfügen und mit Enter bestätigen:
+2. Weil das Repo privat ist, zuerst bei GitHub anmelden:
+
+   ```bash
+   gh auth login
+   ```
+
+   Auswahl: **GitHub.com** → **HTTPS** → **Y** → **Login with a web browser**,
+   Code kopieren, Link öffnen, Code einfügen. (Ist das Repo öffentlich, entfällt dieser Schritt.)
+
+   Danach die Befehle **einzeln** einfügen und jeweils warten, bis der vorige fertig ist:
 
    ```bash
    git clone https://github.com/josontag-git/sonos-kids.git
@@ -32,7 +41,7 @@ Bereits erledigt:
    firebase login --no-localhost
    ```
 
-   Beim Login: Link öffnen, anmelden, den angezeigten Code zurück in die Cloud Shell kopieren.
+   Beim Login: Frage nach Gemini mit **n** beantworten, Link öffnen, anmelden, den angezeigten Code zurück in die Cloud Shell kopieren.
 
 3. Jetzt die drei Geheimnisse setzen. Jeder Befehl fragt nach einem Wert, den du
    einfügst und mit Enter bestätigst (die Eingabe ist unsichtbar, das ist normal):
@@ -64,9 +73,6 @@ Bereits erledigt:
    Fragen nach dem Aktivieren von APIs (Cloud Functions, Cloud Build, Artifact Registry …)
    jeweils mit **y** bestätigen. Der erste Deploy dauert ein paar Minuten.
    Fertig ist es, wenn `Deploy complete!` erscheint.
-
-> Ist das Repo privat, fragt `git clone` nach Zugangsdaten. Dann vorher `gh auth login`
-> ausführen (GitHub.com → HTTPS → im Browser anmelden).
 
 ## 3. Tablet einrichten (ca. 5 Min.)
 
