@@ -28,7 +28,7 @@ const ICONS = {
   volHigh: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9.5h3.5L11 5.5v13l-4.5-4H3z"/><path d="M14.5 9.5a3.5 3.5 0 0 1 0 5"/><path d="M17.5 6.5a7.5 7.5 0 0 1 0 11"/></svg>',
 };
 
-const APP_VERSION = "1.1.1";
+const APP_VERSION = "1.2.0";
 const APP_BUILD = "__BUILD__"; // wird beim Deploy durch Commit und Datum ersetzt
 
 const FALLBACK_EMOJIS = ["🎵", "🦄", "🐻", "🚀", "🌈", "🐳", "🦊", "🐞", "🎈", "⭐"];
@@ -69,6 +69,12 @@ const kidToken = () => deviceToken() || parentToken();
 let stopKids = null;
 
 function route() {
+  try {
+    if (sessionStorage.getItem("justUpdated")) {
+      sessionStorage.removeItem("justUpdated");
+      setTimeout(() => toast(`App aktualisiert ✅ Version ${APP_VERSION}`), 300);
+    }
+  } catch { /* egal */ }
   if (stopKids) { stopKids(); stopKids = null; }
   const hash = location.hash || "";
   if (hash.startsWith("#eltern")) {
@@ -206,12 +212,23 @@ function versionFooter() {
   return f;
 }
 
-// Wellenlinie links/rechts vom großen Play-Knopf
+// Bewegte Audio-Welle links/rechts vom großen Play-Knopf.
+// Zwei Sinuslinien laufen gegeneinander und "pumpen" in der Höhe.
+function sinePath(periods, amp, width = 172, mid = 22) {
+  const per = 86 / periods;
+  let d = `M0 ${mid}`;
+  for (let x = 0; x <= width; x += 1) {
+    d += ` L${x} ${(mid - amp * Math.sin((2 * Math.PI * x) / per)).toFixed(2)}`;
+  }
+  return d;
+}
+const WAVE_A = sinePath(2, 16);
+const WAVE_B = sinePath(1, 11);
+
 function waveSvg(side) {
-  const pts = side === "left"
-    ? "M0 22 C 6 22, 8 10, 14 12 S 20 34, 26 30 S 32 6, 38 8 S 44 38, 50 34 S 56 14, 62 18 S 68 28, 74 24 S 80 20, 86 22"
-    : "M0 22 C 6 20, 10 28, 16 26 S 22 6, 28 10 S 34 40, 40 34 S 46 4, 52 8 S 58 36, 64 30 S 70 16, 76 20 S 82 24, 86 22";
-  return `<svg class="wave ${side}" viewBox="0 0 86 44" preserveAspectRatio="none" aria-hidden="true"><path d="${pts}"/></svg>`;
+  return `<svg class="wave ${side}" viewBox="0 0 86 44" preserveAspectRatio="none" aria-hidden="true">
+    <g class="amp"><g class="flow a"><path d="${WAVE_A}"/></g><g class="flow b"><path d="${WAVE_B}"/></g></g>
+  </svg>`;
 }
 
 // Kacheln nach Ordnern zusammenfassen (Reihenfolge bleibt erhalten).
@@ -630,7 +647,10 @@ async function renderParent() {
   el.innerHTML = `
     <header>
       <h1>⚙️ Eltern-Bereich</h1>
-      <button class="btn secondary" data-act="kids">Zur Musik 🎵</button>
+      <div class="row">
+        <button class="btn secondary" data-act="update">⬇️ App aktualisieren</button>
+        <button class="btn secondary" data-act="kids">Zur Musik 🎵</button>
+      </div>
     </header>
 
     <section class="card">
@@ -669,12 +689,12 @@ async function renderParent() {
         <button class="btn secondary" data-act="refresh">🔄 Aktualisieren</button>
       </div>
       <p class="muted">Angehakte Favoriten erscheinen als Kachel, neue Favoriten sind automatisch angehakt. Neue Hörspiele oder Alben aus Amazon Music fügst du in der Sonos-App über „Zu Sonos-Favoriten hinzufügen“ hinzu und tippst dann hier auf „Aktualisieren“.</p>
-      <p class="muted"><b>Ordner:</b> Favoriten mit gleichem Namensanfang (z. B. „Conni – Folge 1“, „Conni – Folge 2“) landen automatisch im Ordner „Conni“, den die Kinder aufklappen können. Im Feld rechts kannst du einen eigenen Ordner eintragen, „-“ heißt kein Ordner.</p>
+      <p class="muted"><b>Serien-Ordner:</b> Folgen derselben Serie landen automatisch zusammen in einem Ordner, den die Kinder aufklappen können. Erkannt wird das am gemeinsamen Namen (z. B. „Conni“) und am Interpreten, den die App sich beim ersten Abspielen einer Folge merkt (z. B. „Barbie“). Im Feld rechts kannst du selbst einen Ordner eintragen, „-“ heißt kein Ordner.</p>
       ${st.favorites.length ? st.favorites.map((f) => `
         <label class="check">
           <input type="checkbox" data-fav="${esc(f.id)}" ${s.hiddenFavoriteIds.includes(f.id) ? "" : "checked"}>
           ${f.imageUrl ? `<img src="${esc(f.imageUrl)}" alt="" referrerpolicy="no-referrer">` : '<span class="noimg">🎵</span>'}
-          <span class="grow">${esc(f.name)}${f.service ? `<br><span class="muted">${esc(f.service)}</span>` : ""}</span>
+          <span class="grow">${esc(f.name)}<br><span class="muted">${esc([f.service, f.learnedArtist ? `erkannt: ${f.learnedArtist}` : null].filter(Boolean).join(" · "))}</span></span>
           <input class="folder-input" data-folder="${esc(f.id)}" value="${esc((s.folders || {})[f.id] || "")}" placeholder="${esc(f.folder || "Ordner")}" maxlength="40" aria-label="Ordner">
         </label>`).join("") : '<p class="muted">Noch keine Sonos-Favoriten vorhanden.</p>'}
       <label class="check" style="margin-top:8px">
@@ -748,6 +768,7 @@ async function renderParent() {
       });
     }
     if (act === "kids") location.hash = "";
+    if (act === "update") { b.textContent = "Lade neue Version …"; updateApp(); return; }
     if (act === "logout") { store.set("parentToken", null, true); location.hash = ""; }
     if (act === "connect") {
       guard(async () => {
@@ -785,6 +806,22 @@ async function renderParent() {
       });
     }
   });
+}
+
+// Neueste Version laden: Service Worker und Cache leeren, dann frisch neu laden.
+async function updateApp() {
+  try {
+    if ("serviceWorker" in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map((r) => r.unregister()));
+    }
+    if ("caches" in window) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map((k) => caches.delete(k)));
+    }
+  } catch { /* trotzdem neu laden */ }
+  sessionStorage.setItem("justUpdated", "1");
+  location.replace(`/?v=${Date.now()}#eltern`);
 }
 
 // Statt eines Browser-Dialogs: zweimal tippen zum Bestätigen.

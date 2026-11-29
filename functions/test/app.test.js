@@ -89,7 +89,7 @@ async function setup() {
 }
 
 test("kompletter Ablauf: PIN, Sonos verbinden, Gerät, Abspielen, Lautstärke-Limit", async () => {
-  const { s, call, close } = await setup();
+  const { db, s, call, close } = await setup();
   try {
     assert.equal((await call("GET", "/api/kid/library")).status, 401);
     assert.equal((await call("POST", "/api/parent/login", { pin: "0000" })).status, 401);
@@ -150,6 +150,7 @@ test("kompletter Ablauf: PIN, Sonos verbinden, Gerät, Abspielen, Lautstärke-Li
     assert.equal(state2.data.playing, true);
     assert.equal(state2.data.title, "Lied");
     assert.equal(state2.data.maxVolume, 30);
+    assert.deepEqual(db.store.get("app/learned"), { F1: "Bibi" }, "Interpret wird beim Abspielen gelernt");
 
     // Kinder-Token darf nicht in den Eltern-Bereich
     assert.equal((await call("GET", "/api/parent/status", null, kid)).status, 401);

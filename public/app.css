@@ -306,11 +306,30 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
   align-items: center;
   gap: 6px;
 }
-.wave { height: 44px; width: 100%; }
-.wave path { fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linecap: round; opacity: 0.75; }
-.wave.right path { opacity: 0.45; }
-.playing .wave path { animation: wiggle 1.4s ease-in-out infinite alternate; transform-origin: center; }
-@keyframes wiggle { from { transform: scaleY(0.55); } to { transform: scaleY(1.1); } }
+.wave {
+  height: 56px; width: 100%; overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+}
+.wave path { fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.wave .flow.b path { opacity: 0.4; stroke-width: 1.8; }
+.wave .amp { transform-origin: 43px 22px; transform: scaleY(0.12); transition: transform 0.4s ease; }
+.playing .wave .amp { animation: pump 0.55s ease-in-out infinite alternate; }
+.playing .wave.right .amp { animation-duration: 0.47s; animation-delay: -0.2s; }
+.playing .wave .flow.a { animation: flowL 0.9s linear infinite; }
+.playing .wave .flow.b { animation: flowR 1.3s linear infinite; }
+@keyframes pump {
+  0% { transform: scaleY(0.3); }
+  35% { transform: scaleY(1.25); }
+  60% { transform: scaleY(0.7); }
+  100% { transform: scaleY(1.35); }
+}
+@keyframes flowL { from { transform: translateX(0); } to { transform: translateX(-86px); } }
+@keyframes flowR { from { transform: translateX(-86px); } to { transform: translateX(0); } }
+@media (prefers-reduced-motion: reduce) {
+  .playing .wave .amp, .playing .wave .flow.a, .playing .wave .flow.b { animation: none; }
+  .playing .wave .amp { transform: scaleY(0.8); }
+}
 
 .ctl {
   width: 62px; height: 62px;

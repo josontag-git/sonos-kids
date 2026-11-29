@@ -21,3 +21,27 @@ test("Bildauswahl bevorzugt https, ignoriert lokale IPs", () => {
   assert.equal(pickImage("http://192.168.1.5:1400/getaa"), null);
   assert.equal(pickImage(undefined, []), null);
 });
+
+test("Serien aus Stichwort, gelerntem Interpret und Beschreibung", () => {
+  const items = [
+    { id: "c1", name: "10: Conni im Advent / Conni und der Nikolaus" },
+    { id: "c2", name: "Conni und der Nikolaus / Conni im Schnee" },
+    { id: "c3", name: "Conni und die große Eiszeit" },
+    { id: "c4", name: "Conni und die Stecken-Ponys" },
+    { id: "b1", name: "Folge 12: Meerjungfrauen" },
+    { id: "b2", name: "Folge 23: Beste Freunde für immer" },
+    { id: "b3", name: "Folge 25: Der Camping-Ausflug" },
+    { id: "r1", name: "NDR 2 (Adult Contemporary)", description: "TuneIn Station" },
+    { id: "x1", name: "Kinderlieder", description: "Album von Rolf Zuckowski" },
+    { id: "x2", name: "Weihnachtsbäckerei", description: "Album von Rolf Zuckowski" },
+  ];
+  const learned = { b1: "Barbie", b2: "Barbie", b3: "Barbie" };
+  const r = Object.fromEntries(assignFolders(items, {}, learned).map((i) => [i.id, i.folder]));
+  assert.equal(r.c1, "Conni"); assert.equal(r.c4, "Conni");
+  assert.equal(r.b1, "Barbie"); assert.equal(r.b3, "Barbie");
+  assert.equal(r.r1, null);
+  assert.equal(r.x1, "Rolf Zuckowski"); assert.equal(r.x2, "Rolf Zuckowski");
+  // ohne gelernten Interpreten keine falsche "Folge"-Gruppe
+  const r2 = Object.fromEntries(assignFolders(items, {}, {}).map((i) => [i.id, i.folder]));
+  assert.equal(r2.b1, null);
+});

@@ -12,25 +12,88 @@ const DEFAULT_SETTINGS = {
   folders: {}, // favoriteId -> Ordnername ("" = automatisch, "-" = kein Ordner)
 };
 
-// Ordner automatisch aus gemeinsamen Namensanfängen bilden,
-// z. B. "Conni – Folge 1" und "Conni – Folge 2" → Ordner "Conni".
-function namePrefix(name) {
-  const m = String(name || "").split(/\s[-–—|:]\s|:\s/);
-  return m.length > 1 ? m[0].trim() : null;
+// ---- Serien automatisch erkennen ------------------------------------------
+// Reihenfolge: eigener Ordner der Eltern > Interpret (beim Abspielen gelernt
+// oder aus der Sonos-Beschreibung) > gemeinsames Stichwort im Namen
+// (z. B. "Conni") > gemeinsamer Namensanfang ("Bibi: …").
+
+const STOPWORDS = new Set((
+  "der die das den dem des ein eine einer eines und oder mit im in am an auf aus bei für fur von vom zum zur " +
+  "ist sind wird the and of a an to for on with my your best beste besten " +
+  "folge folgen teil teile episode episoden kapitel staffel band vol volume cd hörspiel hörspiele hoerspiel " +
+  "hörbuch original orginal serie tv kinder kids lieder songs musik music mix playlist radio station sender " +
+  "live hits neue neuen new edition special spezial weihnachten advent sommer winter"
+).split(/\s+/));
+
+// Generische Sonos-Beschreibungen, die keinen Interpreten enthalten.
+const GENERIC_DESC = /^(album|alben|playlist|playliste|wiedergabeliste|interpret|artist|sender|station|radio|podcast|song|titel|track|hörbuch|audiobook|sammlung|collection|mix|stream|live radio|sonos radio|tunein.*|spotify.*|amazon.*|apple.*|deezer.*)$/i;
+
+function normKey(s) {
+  return String(s || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 }
 
-function assignFolders(items, manual = {}) {
-  const counts = {};
-  for (const it of items) {
-    const p = namePrefix(it.name);
-    if (p) counts[p.toLowerCase()] = (counts[p.toLowerCase()] || 0) + 1;
+function artistFromDescription(desc) {
+  let d = String(desc || "").trim();
+  if (!d) return null;
+  d = d.replace(/^(album|alben|playlist|playliste|hörbuch|audiobook|song|titel|single|ep)\s+(von|by)\s+/i, "");
+  d = d.split(/\s[·•|]\s|,\s/)[0].trim();
+  if (!d || GENERIC_DESC.test(d) || d.length > 40) return null;
+  return d;
+}
+
+function namePrefix(name) {
+  const m = String(name || "").split(/\s[-–—|:]\s|:\s/);
+  if (m.length < 2) return null;
+  const p = m[0].trim();
+  // "Folge 12", "10" usw. sind keine Seriennamen
+  if (/^(folge|teil|episode|kapitel)?\s*\d+$/i.test(p)) return null;
+  return p;
+}
+
+function nameWords(name) {
+  const cleaned = String(name || "")
+    .replace(/^\s*(folge|teil|episode|kapitel)?\s*\d+\s*[:.\-–]?\s*/i, "")
+    .replace(/\(.*?\)|\[.*?\]/g, " ");
+  const out = [];
+  for (const raw of cleaned.split(/[^\p{L}\p{N}?!']+/u)) {
+    const w = raw.replace(/^'+|'+$/g, "");
+    if (w.length < 4 || /^\d+$/.test(w)) continue;
+    if (STOPWORDS.has(w.toLowerCase())) continue;
+    if (w[0] !== w[0].toUpperCase()) continue; // nur Namen/Substantive
+    if (!out.some((x) => x.toLowerCase() === w.toLowerCase())) out.push(w);
   }
+  return out;
+}
+
+function assignFolders(items, manual = {}, learned = {}) {
+  const count = (keys) => {
+    const c = {};
+    keys.forEach((k) => { if (k) c[normKey(k)] = (c[normKey(k)] || 0) + 1; });
+    return c;
+  };
+  const artistOf = (it) => learned[it.id] || artistFromDescription(it.description);
+  const artistCounts = count(items.map(artistOf));
+  const wordCounts = {};
+  items.forEach((it) => nameWords(it.name).forEach((w) => {
+    const k = normKey(w);
+    wordCounts[k] = (wordCounts[k] || 0) + 1;
+  }));
+  const prefixCounts = count(items.map((it) => namePrefix(it.name)));
+
   return items.map((it) => {
-    const m = (manual[it.id] || "").trim();
+    const m = String(manual[it.id] || "").trim();
     if (m === "-") return { ...it, folder: null };
     if (m) return { ...it, folder: m };
+    const artist = artistOf(it);
+    if (artist && artistCounts[normKey(artist)] >= 2) return { ...it, folder: artist };
+    let best = null;
+    for (const w of nameWords(it.name)) {
+      const c = wordCounts[normKey(w)];
+      if (c >= 2 && (!best || c > best.c)) best = { w, c };
+    }
+    if (best) return { ...it, folder: best.w };
     const p = namePrefix(it.name);
-    return { ...it, folder: p && counts[p.toLowerCase()] >= 2 ? p : null };
+    return { ...it, folder: p && prefixCounts[normKey(p)] >= 2 ? p : null };
   });
 }
 
@@ -79,6 +142,12 @@ function createApp(deps) {
   app.use(express.json());
 
   const appDoc = (id) => db.collection("app").doc(id);
+
+  // Beim Abspielen gelernte Interpreten je Favorit (für automatische Serien-Ordner).
+  async function getLearned() {
+    const snap = await appDoc("learned").get();
+    return snap.exists ? snap.data() : {};
+  }
 
   async function getSettings() {
     const snap = await appDoc("settings").get();
@@ -158,6 +227,18 @@ function createApp(deps) {
     return { group, hh, settings };
   }
 
+  // Merkt sich, welcher Interpret zu einem gerade gestarteten Favoriten gehört.
+  async function learnArtist(groupId, track, container) {
+    const artist = (track.artist && track.artist.name) || (track.album && track.album.artist && track.album.artist.name) || null;
+    if (!artist || artist.length > 60) return;
+    const snap = await appDoc("lastPlayed").get();
+    const lp = snap.exists ? snap.data()[groupId] : null;
+    if (!lp || now() - lp.at > 10 * 60 * 1000) return;
+    const learned = await getLearned();
+    if (learned[lp.favoriteId] === artist) return;
+    await appDoc("learned").set({ [lp.favoriteId]: artist }, { merge: true });
+  }
+
   // ---- Auth-Middleware ---------------------------------------------------
 
   function bearer(req) {
@@ -229,14 +310,17 @@ function createApp(deps) {
           api("GET", `/households/${encodeURIComponent(hh)}/favorites`),
           api("GET", `/households/${encodeURIComponent(hh)}/playlists`),
         ]);
+        const learned = await getLearned();
         Object.assign(out, {
           households: households.map((h) => ({ id: h.id, name: h.name || h.id })),
           householdId: hh,
           players: (groups.players || []).map((p) => ({ id: p.id, name: p.name })),
           favorites: assignFolders((favs.items || []).map((f) => ({
             id: f.id, name: f.name, imageUrl: pickImage(f.imageUrl, f.images),
+            description: f.description || null,
             service: f.service ? f.service.name : null,
-          })), {}),
+            learnedArtist: learned[f.id] || null,
+          })), {}, learned),
           playlists: (lists.playlists || []).map((p) => ({ id: p.id, name: p.name })),
         });
       } catch (e) {
@@ -346,14 +430,15 @@ function createApp(deps) {
       ...(favs.items || [])
         .filter((f) => !settings.hiddenFavoriteIds.includes(f.id))
         .map((f) => ({
-          type: "favorite", id: f.id, name: f.name,
+          type: "favorite", id: f.id, name: f.name, description: f.description || null,
           imageUrl: pickImage(f.imageUrl, f.images),
         })),
       ...(lists.playlists || [])
         .filter((p) => !settings.hiddenPlaylistIds.includes(p.id))
         .map((p) => ({ type: "playlist", id: p.id, name: p.name, imageUrl: null })),
     ];
-    res.json({ rooms, items: assignFolders(items, settings.folders), maxVolume: settings.maxVolume });
+    const learned = await getLearned();
+    res.json({ rooms, items: assignFolders(items, settings.folders, learned), maxVolume: settings.maxVolume });
   }));
 
   app.get("/api/kid/state", requireDevice, wrap(async (req, res) => {
@@ -372,6 +457,7 @@ function createApp(deps) {
     }
     const track = (meta.currentItem && meta.currentItem.track) || {};
     const container = meta.container || {};
+    await learnArtist(group.id, track, container).catch((e) => console.warn("learnArtist", e.message));
     res.json({
       playing: playback.playbackState === "PLAYBACK_STATE_PLAYING" ||
         playback.playbackState === "PLAYBACK_STATE_BUFFERING",
@@ -406,6 +492,9 @@ function createApp(deps) {
       await api("POST", `/groups/${g}/favorites`, {
         favoriteId: String(id), playOnCompletion: true, action: "REPLACE",
       });
+    }
+    if (type !== "playlist") {
+      await appDoc("lastPlayed").set({ [group.id]: { favoriteId: String(id), at: now() } }, { merge: true });
     }
     // Sicherheitshalber Lautstärke ans Limit anpassen.
     const vol = await api("GET", `/groups/${g}/groupVolume`);
@@ -463,4 +552,4 @@ function wrap(fn) {
   return (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 }
 
-module.exports = { createApp, DEFAULT_SETTINGS, sha256, assignFolders, pickImage };
+module.exports = { createApp, DEFAULT_SETTINGS, sha256, assignFolders, pickImage, nameWords, artistFromDescription };
