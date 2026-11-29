@@ -121,5 +121,8 @@ jobs:
       - name: Deploy
         run: firebase deploy --project "$PROJECT_ID" --non-interactive --force
 
+      - name: Alte Build-Images automatisch löschen (vermeidet Kleinstkosten)
+        run: firebase functions:artifacts:setpolicy --project "$PROJECT_ID" --location "$REGION" --days 1 --force || echo "::warning::Cleanup-Policy konnte nicht gesetzt werden"
+
       - name: App-Adresse
         run: echo "::notice::Fertig! https://${PROJECT_ID}.web.app"
