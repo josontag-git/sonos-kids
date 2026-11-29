@@ -57,6 +57,7 @@ jobs:
           gcloud config set project "$PROJECT_ID"
           gcloud services enable \
             cloudresourcemanager.googleapis.com \
+            compute.googleapis.com \
             firestore.googleapis.com \
             secretmanager.googleapis.com \
             cloudfunctions.googleapis.com \
@@ -78,9 +79,13 @@ jobs:
         run: |
           NUM=$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')
           for ROLE in roles/cloudbuild.builds.builder roles/logging.logWriter roles/artifactregistry.writer roles/storage.objectViewer; do
-            gcloud projects add-iam-policy-binding "$PROJECT_ID" \
-              --member="serviceAccount:${NUM}-compute@developer.gserviceaccount.com" \
-              --role="$ROLE" --condition=None --quiet >/dev/null
+            for TRY in 1 2 3 4 5 6; do
+              if gcloud projects add-iam-policy-binding "$PROJECT_ID" \
+                --member="serviceAccount:${NUM}-compute@developer.gserviceaccount.com" \
+                --role="$ROLE" --condition=None --quiet >/dev/null; then break; fi
+              if [ "$TRY" = 6 ]; then exit 1; fi
+              echo "Neuer Versuch in $((TRY * 10)) s …"; sleep $((TRY * 10))
+            done
           done
 
       - name: Secrets in den Secret Manager übertragen
