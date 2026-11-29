@@ -1,13 +1,13 @@
 // Service Worker: hält die App-Oberfläche offline bereit.
 // API-Aufrufe (/api/...) gehen immer direkt ans Netz.
-const CACHE = "lottas-musik-v3";
+const CACHE = "lottas-musik-v4";
 const SHELL = [
   "/",
   "/index.html",
   "/app.css",
   "/app.js",
   "/manifest.webmanifest",
-  "/icons/icon.svg",
+  "/icons/favicon-64.png",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
 ];
