@@ -22,6 +22,10 @@ const ICONS = {
   pause: '<svg viewBox="0 0 24 24"><rect x="6" y="5" width="4.5" height="14" rx="1.5"/><rect x="13.5" y="5" width="4.5" height="14" rx="1.5"/></svg>',
   next: '<svg viewBox="0 0 24 24"><path d="M5 6.2v11.6a1 1 0 0 0 1.55.83L15 13v4.5a1 1 0 0 0 1 1h1.5a1 1 0 0 0 1-1v-11a1 1 0 0 0-1-1H16a1 1 0 0 0-1 1V11L6.55 5.37A1 1 0 0 0 5 6.2z"/></svg>',
   prev: '<svg viewBox="0 0 24 24"><path d="M19 6.2v11.6a1 1 0 0 1-1.55.83L9 13v4.5a1 1 0 0 1-1 1H6.5a1 1 0 0 1-1-1v-11a1 1 0 0 1 1-1H8a1 1 0 0 1 1 1V11l8.45-5.63A1 1 0 0 1 19 6.2z"/></svg>',
+  dots: '<svg viewBox="0 0 24 24"><circle cx="7.5" cy="7.5" r="2.6"/><circle cx="16.5" cy="7.5" r="2.6"/><circle cx="7.5" cy="16.5" r="2.6"/><circle cx="16.5" cy="16.5" r="2.6"/></svg>',
+  spark: '<svg class="spark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0c.9 6.3 5.7 11.1 12 12-6.3.9-11.1 5.7-12 12-.9-6.3-5.7-11.1-12-12C6.3 11.1 11.1 6.3 12 0z"/></svg>',
+  volLow: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9.5a3.5 3.5 0 0 1 0 5"/></svg>',
+  volHigh: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9.5h3.5L11 5.5v13l-4.5-4H3z"/><path d="M14.5 9.5a3.5 3.5 0 0 1 0 5"/><path d="M17.5 6.5a7.5 7.5 0 0 1 0 11"/></svg>',
 };
 
 const FALLBACK_EMOJIS = ["🎵", "🦄", "🐻", "🚀", "🌈", "🐳", "🦊", "🐞", "🎈", "⭐"];
@@ -76,13 +80,13 @@ function route() {
 }
 window.addEventListener("hashchange", route);
 
-// ----------------------------------------------------------- Schloss-Knopf
+// ----------------------------------------------------------- Kopfzeile
 
 function lockButton() {
   const b = document.createElement("button");
-  b.className = "lock";
+  b.className = "roundbtn lock";
   b.setAttribute("aria-label", "Eltern-Bereich (2 Sekunden gedrückt halten)");
-  b.innerHTML = '🔒<span class="ring"></span>';
+  b.innerHTML = `${ICONS.dots}<span class="ring"></span>`;
   let t;
   const start = (e) => {
     e.preventDefault();
@@ -97,6 +101,27 @@ function lockButton() {
   b.addEventListener("contextmenu", (e) => e.preventDefault());
   return b;
 }
+
+function topbar() {
+  const top = document.createElement("header");
+  top.className = "topbar";
+  const h = document.createElement("h1");
+  h.textContent = "Musik";
+  const spacer = document.createElement("span");
+  top.append(lockButton(), h, spacer);
+  return top;
+}
+
+// Wellenlinie links/rechts vom großen Play-Knopf
+function waveSvg(side) {
+  const pts = side === "left"
+    ? "M0 22 C 6 22, 8 10, 14 12 S 20 34, 26 30 S 32 6, 38 8 S 44 38, 50 34 S 56 14, 62 18 S 68 28, 74 24 S 80 20, 86 22"
+    : "M0 22 C 6 20, 10 28, 16 26 S 22 6, 28 10 S 34 40, 40 34 S 46 4, 52 8 S 58 36, 64 30 S 70 16, 76 20 S 82 24, 86 22";
+  return `<svg class="wave ${side}" viewBox="0 0 86 44" preserveAspectRatio="none" aria-hidden="true"><path d="${pts}"/></svg>`;
+}
+
+// Pastellfarben für die Kacheln (wie im Vorbild)
+const TILE_COLORS = ["#f3a98a", "#f0a3cb", "#a9b6f5", "#9ad7c4", "#f6c97f", "#c3a6ef", "#8fc4f2", "#f2b3a1"];
 
 // --------------------------------------------------------- Kinder-Ansicht
 
@@ -116,18 +141,14 @@ function renderKids() {
 
   const showEmpty = (emoji, text) => {
     root.innerHTML = "";
-    const top = document.createElement("div");
-    top.className = "topbar";
-    top.innerHTML = '<div class="rooms"></div>';
-    top.append(lockButton());
     const e = document.createElement("div");
     e.className = "empty";
     e.innerHTML = `<div><div class="big">${emoji}</div><p>${text}</p></div>`;
-    root.append(top, e);
+    root.append(topbar(), e);
   };
 
   if (!kidToken()) {
-    showEmpty("🔒", "Dieses Gerät ist noch nicht freigeschaltet.<br><small>Eltern: Schloss oben rechts 2 Sekunden gedrückt halten.</small>");
+    showEmpty("🔒", "Dieses Gerät ist noch nicht freigeschaltet.<br><small>Eltern: Knopf oben links 2 Sekunden gedrückt halten.</small>");
     return () => { alive = false; };
   }
 
@@ -136,11 +157,11 @@ function renderKids() {
   const handleErr = (e) => {
     if (e.code === "DEVICE_REQUIRED") {
       store.set("deviceToken", null);
-      showEmpty("🔒", "Dieses Gerät ist nicht mehr freigeschaltet.<br><small>Eltern: Schloss 2 Sekunden gedrückt halten.</small>");
+      showEmpty("🔒", "Dieses Gerät ist nicht mehr freigeschaltet.<br><small>Eltern: Knopf oben links 2 Sekunden gedrückt halten.</small>");
       return true;
     }
     if (e.code === "NOT_CONNECTED") {
-      showEmpty("🔌", "Sonos ist noch nicht verbunden.<br><small>Eltern: Schloss 2 Sekunden gedrückt halten.</small>");
+      showEmpty("🔌", "Sonos ist noch nicht verbunden.<br><small>Eltern: Knopf oben links 2 Sekunden gedrückt halten.</small>");
       return true;
     }
     return false;
@@ -164,17 +185,29 @@ function renderKids() {
 
   function draw() {
     root.innerHTML = "";
+    const scroll = document.createElement("main");
+    scroll.className = "scroll";
 
-    // Räume
-    const top = document.createElement("div");
-    top.className = "topbar";
+    // Überschrift + "Läuft gerade"-Karte
+    scroll.insertAdjacentHTML("beforeend", `
+      <h2 class="section-title">Läuft gerade ${ICONS.spark}</h2>
+      <div class="hero-wrap">
+        <button class="hero" data-hero aria-label="Abspielen oder Pause">
+          <div class="bgimg"></div>
+          <div class="title">Bereit</div>
+          <div class="artist">Tippe auf eine Kachel</div>
+        </button>
+      </div>`);
+    scroll.querySelector("[data-hero]").onclick = () => control("toggle");
+
+    // Räume als Pills
     const rooms = document.createElement("div");
     rooms.className = "rooms";
-    lib.rooms.forEach((r, i) => {
+    lib.rooms.forEach((r) => {
       const b = document.createElement("button");
       b.className = "room";
       b.setAttribute("aria-pressed", String(r.id === room));
-      b.innerHTML = `<span class="emoji">${esc(r.emoji || FALLBACK_EMOJIS[i % FALLBACK_EMOJIS.length])}</span>${esc(r.name)}`;
+      b.innerHTML = `${r.emoji ? `<span class="emoji">${esc(r.emoji)}</span>` : ""}${esc(r.name)}`;
       b.onclick = () => {
         room = r.id;
         store.set("room", room);
@@ -184,9 +217,10 @@ function renderKids() {
       };
       rooms.append(b);
     });
-    top.append(rooms, lockButton());
+    scroll.append(rooms);
 
     // Kacheln
+    scroll.insertAdjacentHTML("beforeend", `<h2 class="section-title">Für dich ${ICONS.spark}</h2>`);
     const tiles = document.createElement("div");
     tiles.className = "tiles";
     if (!lib.items.length) {
@@ -196,10 +230,11 @@ function renderKids() {
       const b = document.createElement("button");
       const key = `${it.type}:${it.id}`;
       b.className = "tile" + (key === lastTapped ? " active" : "");
+      b.style.background = TILE_COLORS[i % TILE_COLORS.length];
       const fallback = `<div class="placeholder">${FALLBACK_EMOJIS[i % FALLBACK_EMOJIS.length]}</div>`;
       b.innerHTML = (it.imageUrl
         ? `<img class="cover" src="${esc(it.imageUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer">`
-        : fallback) + `<div class="name">${esc(it.name)}</div>`;
+        : fallback) + `<div class="name"><span>${esc(it.name)}</span></div>`;
       const img = b.querySelector("img");
       if (img) img.onerror = () => { img.outerHTML = fallback; };
       b.onclick = async () => {
@@ -216,32 +251,21 @@ function renderKids() {
       };
       tiles.append(b);
     });
+    scroll.append(tiles);
 
     // Player
-    const player = document.createElement("div");
+    const player = document.createElement("footer");
     player.className = "player";
     player.innerHTML = `
-      <div class="art">🎵</div>
-      <div class="info"><div class="title">Bereit</div><div class="artist">&nbsp;</div></div>
-      <div class="controls">
+      <div class="transport">
         <button class="ctl" data-a="prev" aria-label="Zurück">${ICONS.prev}</button>
+        ${waveSvg("left")}
         <button class="ctl big" data-a="toggle" aria-label="Abspielen oder Pause">${ICONS.play}</button>
+        ${waveSvg("right")}
         <button class="ctl" data-a="next" aria-label="Weiter">${ICONS.next}</button>
       </div>
-      <div class="vol"><span aria-hidden="true">🔈</span><input type="range" min="0" max="${lib.maxVolume}" step="1" value="0" aria-label="Lautstärke"><span aria-hidden="true">🔊</span></div>`;
-    player.querySelectorAll(".ctl").forEach((b) => {
-      b.onclick = async () => {
-        const action = b.dataset.a;
-        if (action === "toggle" && state) { state.playing = !state.playing; paintPlayer(); }
-        try {
-          await api("POST", "/api/kid/control", { room, action }, kidToken());
-          setTimeout(poll, 700);
-        } catch (e) {
-          if (!handleErr(e)) toast("Das hat nicht geklappt 😕");
-          poll();
-        }
-      };
-    });
+      <div class="vol">${ICONS.volLow}<input type="range" min="0" max="${lib.maxVolume}" step="1" value="0" aria-label="Lautstärke">${ICONS.volHigh}</div>`;
+    player.querySelectorAll(".ctl").forEach((b) => { b.onclick = () => control(b.dataset.a); });
     const slider = player.querySelector("input");
     let volTimer;
     const setPct = () => slider.style.setProperty("--pct", `${(slider.value / (slider.max || 1)) * 100}%`);
@@ -258,30 +282,31 @@ function renderKids() {
     });
     setPct();
 
-    root.append(top, tiles, player);
+    root.append(topbar(), scroll, player);
     paintPlayer();
+  }
+
+  async function control(action) {
+    if (action === "toggle" && state) { state.playing = !state.playing; paintPlayer(); }
+    try {
+      await api("POST", "/api/kid/control", { room, action }, kidToken());
+      setTimeout(poll, 700);
+    } catch (e) {
+      if (!handleErr(e)) toast("Das hat nicht geklappt 😕");
+      poll();
+    }
   }
 
   function paintPlayer() {
     const p = root.querySelector(".player");
-    if (!p) return;
-    const art = p.querySelector(".art");
-    if (state && state.imageUrl) {
-      if (art.tagName !== "IMG" || art.getAttribute("src") !== state.imageUrl) {
-        const img = document.createElement("img");
-        img.className = "art";
-        img.alt = "";
-        img.referrerPolicy = "no-referrer";
-        img.src = state.imageUrl;
-        img.onerror = () => { const d = document.createElement("div"); d.className = "art"; d.textContent = "🎵"; img.replaceWith(d); };
-        art.replaceWith(img);
-      }
-    } else if (art.tagName === "IMG") {
-      const d = document.createElement("div"); d.className = "art"; d.textContent = "🎵"; art.replaceWith(d);
-    }
-    p.querySelector(".title").textContent = (state && state.title) || "Bereit";
-    p.querySelector(".artist").textContent = (state && state.artist) || " ";
-    p.querySelector('[data-a="toggle"]').innerHTML = state && state.playing ? ICONS.pause : ICONS.play;
+    const hero = root.querySelector("[data-hero]");
+    if (!p || !hero) return;
+    const playing = !!(state && state.playing);
+    p.classList.toggle("playing", playing);
+    hero.querySelector(".title").textContent = (state && state.title) || "Bereit";
+    hero.querySelector(".artist").textContent = state && state.title ? state.artist || "" : "Tippe auf eine Kachel";
+    hero.querySelector(".bgimg").style.backgroundImage = state && state.imageUrl ? `url("${state.imageUrl.replace(/"/g, "%22")}")` : "";
+    p.querySelector('[data-a="toggle"]').innerHTML = playing ? ICONS.pause : ICONS.play;
     const canSkip = !state || state.canSkip;
     p.querySelector('[data-a="next"]').disabled = !canSkip;
     p.querySelector('[data-a="prev"]').disabled = !canSkip;

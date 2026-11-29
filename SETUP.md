@@ -71,7 +71,7 @@ Bereits erledigt:
 ## 3. Tablet einrichten (ca. 5 Min.)
 
 1. Auf dem Tablet **https://sonos-kids.web.app** öffnen.
-2. Das **Schloss oben rechts 2 Sekunden gedrückt halten** → Eltern-PIN eingeben.
+2. Den **runden Knopf oben links (vier Punkte) 2 Sekunden gedrückt halten** → Eltern-PIN eingeben.
 3. **Mit Sonos verbinden** → mit deinem Sonos-Konto anmelden → Zugriff erlauben.
 4. Lautstärke-Maximum, Räume (mit Emoji) und Kacheln auswählen → **Speichern**.
 5. Unter **Dieses Gerät** einen Namen eingeben (z. B. „Lottas Tablet“) → **Freischalten**.

@@ -5,7 +5,7 @@ Eine einfache Sonos-Steuerung für Kinder als Web-App (PWA), komplett auf Google
 - **Große Bild-Kacheln** aus euren Sonos-Favoriten (auch Amazon Music, Spotify, Radio …)
 - **Play/Pause, Vor, Zurück** und ein **Lautstärkeregler mit Maximum**, das Eltern festlegen
 - Nur **freigegebene Räume** (mit Emoji)
-- **Eltern-Bereich** hinter einer PIN (Schloss 2 Sekunden gedrückt halten)
+- **Eltern-Bereich** hinter einer PIN (Knopf oben links 2 Sekunden gedrückt halten)
 - Wird am Lautsprecher lauter gedreht als erlaubt, regelt die App wieder herunter, solange sie offen ist
 
 👉 **Einrichtung:** siehe [SETUP.md](SETUP.md)
