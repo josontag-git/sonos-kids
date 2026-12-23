@@ -1,6 +1,6 @@
 const { test } = require("node:test");
 const assert = require("node:assert");
-const { assignFolders, pickImage } = require("../app");
+const { assignFolders, buildLibrary, cleanPeople, pickImage } = require("../app");
 
 test("Ordner aus gemeinsamem Namensanfang", () => {
   const items = [
@@ -48,4 +48,28 @@ test("Serien aus Stichwort, gelerntem Interpret und Beschreibung", () => {
   // ohne gelernten Interpreten keine falsche "Folge"-Gruppe
   const r2 = Object.fromEntries(assignFolders(items, {}, {}).map((i) => [i.id, i.folder]));
   assert.equal(r2.b1, null);
+});
+
+test("Personen: Eingaben werden bereinigt", () => {
+  const r = cleanPeople([
+    { id: "a", name: "  Person A ", emoji: "🦊", items: ["favorite:1", "favorite:1", "quatsch", "playlist:9"] },
+    { id: "a", name: "doppelt" },
+    { id: "b", name: "   " },
+    null,
+  ]);
+  assert.deepEqual(r, [{ id: "a", name: "Person A", emoji: "🦊", items: ["favorite:1", "playlist:9"] }]);
+});
+
+test("Personen: Einträge nur im eigenen Bereich, ohne Einfluss auf Serien-Ordner", () => {
+  const items = ["Conni im Zoo", "Conni am See", "Partyhits Eins", "Partyhits Zwei"]
+    .map((name, i) => ({ type: "favorite", id: String(i + 1), name }));
+  const people = [
+    { id: "a", name: "Person A", emoji: "", items: ["favorite:3", "favorite:weg"] },
+    { id: "b", name: "Person B", emoji: "🐻", items: ["favorite:3"] },
+    { id: "c", name: "Person C", emoji: "", items: ["favorite:weg"] },
+  ];
+  const r = buildLibrary(items, { people, folders: {} }, {});
+  assert.deepEqual(r.items.map((i) => i.folder), ["Conni", "Conni", null, null]);
+  assert.deepEqual(r.items.map((i) => i.people), [[], [], ["a", "b"], []]);
+  assert.deepEqual(r.people, [{ id: "a", name: "Person A", emoji: null }, { id: "b", name: "Person B", emoji: "🐻" }]);
 });

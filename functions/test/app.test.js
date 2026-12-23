@@ -129,6 +129,15 @@ test("kompletter Ablauf: PIN, Sonos verbinden, Gerät, Abspielen, Lautstärke-Li
     assert.deepEqual(lib.data.rooms, [{ id: "P1", name: "Kinderzimmer", emoji: "🦄" }]);
     assert.deepEqual(lib.data.items.map((i) => i.id), ["F1"]);
 
+    // Personen speichern; ausgeblendete Favoriten bleiben auch dort unsichtbar
+    const people = [{ id: "a", name: "Person A", emoji: "🐻", items: ["favorite:F1", "favorite:F2"] }];
+    const saved = await call("PUT", "/api/parent/settings", { people }, parent);
+    assert.deepEqual(saved.data.settings.people, people);
+    assert.equal(saved.data.settings.maxVolume, 30, "übrige Einstellungen bleiben erhalten");
+    const lib2 = await call("GET", "/api/kid/library", null, kid);
+    assert.deepEqual(lib2.data.people, [{ id: "a", name: "Person A", emoji: "🐻" }]);
+    assert.deepEqual(lib2.data.items.map((i) => [i.id, i.people]), [["F1", ["a"]]]);
+
     // Nicht freigegebener Raum / Favorit
     assert.equal((await call("POST", "/api/kid/play", { room: "P3", type: "favorite", id: "F1" }, kid)).status, 403);
     assert.equal((await call("POST", "/api/kid/play", { room: "P1", type: "favorite", id: "F2" }, kid)).status, 403);

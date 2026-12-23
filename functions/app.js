@@ -10,7 +10,49 @@ const DEFAULT_SETTINGS = {
   hiddenPlaylistIds: [],
   roomEmojis: {}, // playerId -> Emoji
   folders: {}, // favoriteId -> Ordnername ("" = automatisch, "-" = kein Ordner)
+  people: [], // [{ id, name, emoji, items: ["favorite:<id>", "playlist:<id>"] }]
 };
+
+const itemKey = (it) => `${it.type}:${it.id}`;
+
+// Eingaben aus dem Eltern-Bereich prüfen; Personen ohne Namen entfallen.
+function cleanPeople(list) {
+  const seen = new Set();
+  const out = [];
+  for (const p of list) {
+    if (!p || typeof p !== "object") continue;
+    const id = String(p.id || "").slice(0, 40);
+    const name = String(p.name || "").trim().slice(0, 30);
+    if (!id || !name || seen.has(id)) continue;
+    seen.add(id);
+    const items = (Array.isArray(p.items) ? p.items : [])
+      .map(String).filter((k) => /^(favorite|playlist):./.test(k));
+    out.push({
+      id, name,
+      emoji: String(p.emoji || "").trim().slice(0, 16),
+      items: [...new Set(items)].slice(0, 200),
+    });
+    if (out.length >= 20) break;
+  }
+  return out;
+}
+
+// Einträge einer Person stehen nur in deren Bereich. Automatische
+// Serien-Ordner gelten deshalb nur für die übrigen Einträge.
+function buildLibrary(items, settings, learned) {
+  const owners = (it) => settings.people.filter((p) => p.items.includes(itemKey(it))).map((p) => p.id);
+  const all = items.map((it) => ({ ...it, people: owners(it) }));
+  const shared = new Map(
+    assignFolders(all.filter((it) => !it.people.length), settings.folders, learned).map((it) => [itemKey(it), it])
+  );
+  return {
+    items: all.map((it) => shared.get(itemKey(it)) || { ...it, folder: null }),
+    // Personen ohne sichtbare Musik bekommen keine (leere) Kachel
+    people: settings.people
+      .filter((p) => all.some((it) => it.people.includes(p.id)))
+      .map((p) => ({ id: p.id, name: p.name, emoji: p.emoji || null })),
+  };
+}
 
 // ---- Serien automatisch erkennen ------------------------------------------
 // Reihenfolge: eigener Ordner der Eltern > gemeinsames Stichwort im Namen
@@ -355,6 +397,7 @@ function createApp(deps) {
           .filter(([, v]) => v)
       );
     }
+    if (Array.isArray(b.people)) update.people = cleanPeople(b.people);
     if (b.householdId) {
       await appDoc("sonos").set({ householdId: String(b.householdId) }, { merge: true });
     }
@@ -443,7 +486,7 @@ function createApp(deps) {
         .map((p) => ({ type: "playlist", id: p.id, name: p.name, imageUrl: null })),
     ];
     const learned = await getLearned();
-    res.json({ rooms, items: assignFolders(items, settings.folders, learned), maxVolume: settings.maxVolume });
+    res.json({ rooms, ...buildLibrary(items, settings, learned), maxVolume: settings.maxVolume });
   }));
 
   app.get("/api/kid/state", requireDevice, wrap(async (req, res) => {
@@ -557,4 +600,4 @@ function wrap(fn) {
   return (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 }
 
-module.exports = { createApp, DEFAULT_SETTINGS, sha256, assignFolders, pickImage, nameWords, artistFromDescription };
+module.exports = { createApp, DEFAULT_SETTINGS, sha256, assignFolders, cleanPeople, buildLibrary, pickImage, nameWords, artistFromDescription };

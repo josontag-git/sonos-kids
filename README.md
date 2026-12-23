@@ -4,6 +4,7 @@ Eine einfache Sonos-Steuerung für Kinder als Web-App (PWA), komplett auf Google
 
 - **Große Bild-Kacheln** aus euren Sonos-Favoriten (auch Amazon Music, Spotify, Radio …)
 - **Play/Pause, Vor, Zurück** und ein **Lautstärkeregler mit Maximum**, das Eltern festlegen
+- **Personen-Bereiche**: eigene Kachel pro Person mit ihren Playlisten (im Eltern-Bereich zugeordnet)
 - Nur **freigegebene Räume** (mit Emoji)
 - **Eltern-Bereich** hinter einer PIN (Knopf oben links 2 Sekunden gedrückt halten)
 - Wird am Lautsprecher lauter gedreht als erlaubt, regelt die App wieder herunter, solange sie offen ist
@@ -30,7 +31,7 @@ firestore.rules    Firestore komplett gesperrt; nur die Function liest/schreibt
 | Pfad | Inhalt |
 | --- | --- |
 | `app/sonos` | Access-/Refresh-Token, Haushalt |
-| `app/settings` | Max-Lautstärke, Räume, ausgeblendete Kacheln, Emojis |
+| `app/settings` | Max-Lautstärke, Räume, ausgeblendete Kacheln, Emojis, Ordner, Personen |
 | `devices/{hash}` | freigeschaltete Kinder-Geräte |
 | `sessions/{hash}` | Eltern-Sitzungen |
 | `oauthStates/{state}` | einmalige Login-States |
