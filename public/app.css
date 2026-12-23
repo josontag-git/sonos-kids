@@ -480,7 +480,7 @@ input[type="range"]::-moz-range-thumb {
 .check input[type="checkbox"] { width: 22px; height: 22px; accent-color: var(--ink); flex: none; }
 .check img, .check .noimg { width: 44px; height: 44px; border-radius: 12px; object-fit: cover; background: rgba(255, 255, 255, 0.7); flex: none; display: grid; place-items: center; }
 .check .grow { flex: 1; min-width: 0; }
-.check .emoji-input { width: 56px; font-size: 1.3rem; text-align: center; padding: 4px; border: 1px solid rgba(15, 16, 32, 0.15); border-radius: 12px; background: #fff; }
+.emoji-input { width: 56px; font-size: 1.3rem; text-align: center; padding: 4px; border: 1px solid rgba(15, 16, 32, 0.15); border-radius: 12px; background: #fff; }
 .badge { display: inline-block; padding: 3px 12px; border-radius: 999px; font-size: 0.85rem; font-weight: 600; }
 .badge.ok { background: #d8f5ea; color: var(--ok); }
 .badge.no { background: #fde2dd; color: var(--danger); }
@@ -548,3 +548,20 @@ select, .textin { font: inherit; padding: 10px 14px; border-radius: 14px; border
 .tile .collage img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .theme-mono .tile .collage img { filter: grayscale(1); }
 .tile.folder .name { background: linear-gradient(180deg, transparent, rgba(20, 20, 40, 0.75) 45%); }
+
+/* Personen-Kachel */
+.tile.person .backdrop { position: absolute; inset: -12%; width: 124%; height: 124%; max-width: none; object-fit: cover; filter: blur(14px); opacity: 0.55; }
+.theme-mono .tile.person .backdrop { filter: grayscale(1) blur(14px); }
+.tile .avatar {
+  position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%);
+  width: 54%; aspect-ratio: 1; border-radius: 50%;
+  display: grid; place-items: center;
+  background: rgba(255, 255, 255, 0.88); color: #0f1020;
+  font-size: 3.6rem; font-weight: 700; line-height: 1;
+  box-shadow: 0 10px 24px -8px rgba(20, 20, 40, 0.45);
+}
+
+/* Eltern: Personen */
+.person-edit { padding: 12px 0; border-bottom: 1px solid rgba(15, 16, 32, 0.08); }
+.person-edit .textin { flex: 1; min-width: 120px; }
+.person-edit summary { padding: 12px 4px; cursor: pointer; font-weight: 600; }

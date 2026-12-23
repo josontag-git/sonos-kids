@@ -28,7 +28,7 @@ const ICONS = {
   volHigh: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9.5h3.5L11 5.5v13l-4.5-4H3z"/><path d="M14.5 9.5a3.5 3.5 0 0 1 0 5"/><path d="M17.5 6.5a7.5 7.5 0 0 1 0 11"/></svg>',
 };
 
-const APP_VERSION = "1.2.1";
+const APP_VERSION = "1.3.0";
 const APP_BUILD = "__BUILD__"; // wird beim Deploy durch Commit und Datum ersetzt
 
 const FALLBACK_EMOJIS = ["🎵", "🦄", "🐻", "🚀", "🌈", "🐳", "🦊", "🐞", "🎈", "⭐"];
@@ -261,6 +261,7 @@ function renderKids() {
   let draggingVol = false;
   let lastTapped = store.get("lastTapped");
   let openFolder = null;
+  let openPerson = null; // id der aufgeklappten Person
 
   applyTheme(currentTheme());
   $app.innerHTML = "";
@@ -328,6 +329,7 @@ function renderKids() {
         const scrollTop = root.querySelector(".scroll")?.scrollTop || 0;
         lib = fresh;
         if (openFolder && !lib.items.some((it) => it.folder === openFolder)) openFolder = null;
+        if (openPerson && !(lib.people || []).some((p) => p.id === openPerson)) openPerson = null;
         draw();
         const sc = root.querySelector(".scroll");
         if (sc) sc.scrollTop = scrollTop;
@@ -383,7 +385,26 @@ function renderKids() {
       `<span class="count">${f.items.length}</span>` +
       `<div class="name"><span>${esc(f.name)}</span><small>${f.items.length} Folgen ▾</small></div>`;
     b.setAttribute("aria-expanded", "false");
-    b.onclick = () => { openFolder = f.name; drawTiles(); root.querySelector(".scroll")?.scrollTo({ top: root.querySelector("[data-tiles-title]").offsetTop - 10, behavior: "smooth" }); };
+    b.onclick = () => { openFolder = f.name; drawTiles(); scrollToTiles(); };
+    return b;
+  }
+
+  const scrollToTiles = () =>
+    root.querySelector(".scroll")?.scrollTo({ top: root.querySelector("[data-tiles-title]").offsetTop - 10, behavior: "smooth" });
+
+  const itemsOf = (p) => lib.items.filter((it) => (it.people || []).includes(p.id));
+
+  // Kachel einer Person: großes Emoji (oder Anfangsbuchstabe) vor dem ersten Cover.
+  function personTile(p, i, colors) {
+    const items = itemsOf(p);
+    const b = document.createElement("button");
+    b.className = "tile person" + (items.some((it) => `${it.type}:${it.id}` === lastTapped) ? " active" : "");
+    b.style.background = colors[i % colors.length];
+    const img = items.find((it) => it.imageUrl)?.imageUrl;
+    b.innerHTML = (img ? `<img class="backdrop" src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : "") +
+      `<span class="avatar">${esc(p.emoji || [...p.name][0].toUpperCase())}</span>` +
+      `<div class="name"><span>${esc(p.name)}</span><small>${items.length === 1 ? "1 Playlist" : `${items.length} Playlisten`} ▾</small></div>`;
+    b.onclick = () => { openPerson = p.id; drawTiles(); scrollToTiles(); };
     return b;
   }
 
@@ -395,24 +416,30 @@ function renderKids() {
     wrap.innerHTML = "";
     const tiles = document.createElement("div");
     tiles.className = "tiles";
-    if (openFolder) {
-      const items = lib.items.filter((it) => it.folder === openFolder);
+    const people = lib.people || [];
+    const person = people.find((p) => p.id === openPerson);
+    if (person || openFolder) {
+      const items = person ? itemsOf(person) : lib.items.filter((it) => it.folder === openFolder);
       title.innerHTML = "";
       const back = document.createElement("button");
       back.className = "backpill";
       back.innerHTML = `‹ Alle`;
-      back.onclick = () => { openFolder = null; drawTiles(); };
+      back.onclick = () => { openFolder = null; openPerson = null; drawTiles(); };
       const h = document.createElement("span");
-      h.textContent = openFolder;
+      h.textContent = person ? `${person.emoji || ""} ${person.name}`.trim() : openFolder;
       title.append(back, h);
       items.forEach((it, i) => tiles.append(itemTile(it, i, colors)));
     } else {
       title.innerHTML = `Für dich ${ICONS.spark}`;
-      const entries = groupItems(lib.items);
-      if (!entries.length) {
+      const entries = groupItems(lib.items.filter((it) => !(it.people || []).length));
+      if (!entries.length && !people.length) {
         tiles.innerHTML = '<div class="empty" style="grid-column:1/-1"><div><div class="big">⭐</div><p>Noch keine Musik freigegeben.</p></div></div>';
       }
-      entries.forEach((e, i) => tiles.append(e.kind === "folder" ? folderTile(e, i, colors) : itemTile(e.item, i, colors)));
+      people.forEach((p, i) => tiles.append(personTile(p, i, colors)));
+      entries.forEach((e, n) => {
+        const i = n + people.length;
+        tiles.append(e.kind === "folder" ? folderTile(e, i, colors) : itemTile(e.item, i, colors));
+      });
     }
     wireFallbacks(tiles);
     wrap.append(tiles);
@@ -645,6 +672,7 @@ async function renderParent() {
     return;
   }
   const s = structuredClone(st.settings);
+  s.people = s.people || [];
   const thisDeviceLinked = !!deviceToken();
 
   const el = document.createElement("div");
@@ -686,6 +714,17 @@ async function renderParent() {
           <span class="grow">${esc(p.name)}</span>
           <input class="emoji-input" data-emoji="${esc(p.id)}" value="${esc(s.roomEmojis[p.id] || "")}" placeholder="🎵" maxlength="8">
         </label>`).join("")}
+    </section>
+
+    <section class="card">
+      <h2>Personen</h2>
+      <p class="muted">Jede Person bekommt eine eigene Kachel mit ihren Playlisten. Leg die Playlist in Amazon Music an, füge sie in der Sonos-App über „Zu Sonos-Favoriten hinzufügen“ hinzu und hak sie hier bei der Person an. Sie erscheint dann nur noch in diesem Bereich.</p>
+      <div data-people></div>
+      <div class="row" style="margin-top:12px">
+        <button class="btn secondary" data-act="addperson">➕ Person hinzufügen</button>
+        <button class="btn secondary" data-act="refresh">🔄 Aktualisieren</button>
+        <button class="btn" data-act="save">Speichern</button>
+      </div>
     </section>
 
     <section class="card">
@@ -752,7 +791,66 @@ async function renderParent() {
   }
   const lists = q("[data-lists]");
   const showLists = q('[data-act="showlists"]');
-  if (showLists) showLists.onchange = () => { s.showPlaylists = showLists.checked; lists.hidden = !showLists.checked; };
+  if (showLists) showLists.onchange = () => { s.showPlaylists = showLists.checked; lists.hidden = !showLists.checked; drawPeople(); };
+
+  // Personen: Änderungen landen in s.people und werden mit „Speichern“ übertragen.
+  const peopleBox = q("[data-people]");
+  let openPersonId = null;
+  function drawPeople() {
+    if (!peopleBox) return;
+    const choices = [
+      ...st.favorites.map((f) => ({ key: `favorite:${f.id}`, name: f.name, sub: f.service, img: f.imageUrl })),
+      ...(s.showPlaylists ? st.playlists.map((p) => ({ key: `playlist:${p.id}`, name: p.name, sub: "Sonos-Playlist" })) : []),
+    ];
+    const countText = (p) => {
+      const n = choices.filter((c) => p.items.includes(c.key)).length;
+      return n ? `${n} ${n === 1 ? "Playlist" : "Playlisten"} zugeordnet` : "Playlisten auswählen";
+    };
+    peopleBox.innerHTML = s.people.length ? "" : '<p class="muted">Noch keine Person angelegt.</p>';
+    s.people.forEach((p) => {
+      const d = document.createElement("div");
+      d.className = "person-edit";
+      d.innerHTML = `
+        <div class="row">
+          <input class="emoji-input" data-p="emoji" value="${esc(p.emoji)}" placeholder="🙂" maxlength="16" aria-label="Emoji">
+          <input class="textin" data-p="name" value="${esc(p.name)}" placeholder="Name" maxlength="30" aria-label="Name">
+          <button class="btn danger" data-p="remove">Entfernen</button>
+        </div>
+        <details ${p.id === openPersonId ? "open" : ""}>
+          <summary>${countText(p)}</summary>
+          ${choices.map((c) => `
+            <label class="check">
+              <input type="checkbox" data-pick="${esc(c.key)}" ${p.items.includes(c.key) ? "checked" : ""}>
+              ${c.img ? `<img src="${esc(c.img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="noimg">🎵</span>'}
+              <span class="grow">${esc(c.name)}${c.sub ? `<br><span class="muted">${esc(c.sub)}</span>` : ""}</span>
+            </label>`).join("") || '<p class="muted">Noch keine Sonos-Favoriten vorhanden.</p>'}
+        </details>`;
+      d.querySelector('[data-p="emoji"]').oninput = (e) => { p.emoji = e.target.value; };
+      d.querySelector('[data-p="name"]').oninput = (e) => { p.name = e.target.value; };
+      d.querySelector('[data-p="remove"]').onclick = (e) => {
+        if (!confirmTwice(e.target)) return;
+        s.people = s.people.filter((x) => x !== p);
+        drawPeople();
+      };
+      d.querySelectorAll("[data-pick]").forEach((c) => {
+        c.onchange = () => {
+          const key = c.dataset.pick;
+          p.items = p.items.filter((k) => k !== key);
+          if (c.checked) {
+            p.items.push(key);
+            // Zugeordnete Musik muss freigegeben sein, sonst sehen die Kinder sie nicht
+            const [type, id] = [key.slice(0, key.indexOf(":")), key.slice(key.indexOf(":") + 1)];
+            const box = [...el.querySelectorAll(type === "favorite" ? "[data-fav]" : "[data-list]")]
+              .find((x) => (x.dataset.fav || x.dataset.list) === id);
+            if (box) box.checked = true;
+          }
+          d.querySelector("summary").textContent = countText(p);
+        };
+      });
+      peopleBox.append(d);
+    });
+  }
+  drawPeople();
 
   const guard = async (fn) => {
     try { await fn(); } catch (e) {
@@ -796,7 +894,19 @@ async function renderParent() {
         renderParent();
       });
     }
+    if (act === "addperson") {
+      openPersonId = `p${Date.now().toString(36)}`;
+      s.people.push({ id: openPersonId, name: "", emoji: "", items: [] });
+      drawPeople();
+      peopleBox.lastElementChild.querySelector('[data-p="name"]').focus();
+    }
     if (act === "save" || act === "refresh") {
+      const unnamed = s.people.findIndex((p) => !p.name.trim());
+      if (unnamed >= 0) {
+        toast("Bitte der Person einen Namen geben");
+        peopleBox.children[unnamed].querySelector('[data-p="name"]').focus();
+        return;
+      }
       s.folders = Object.fromEntries([...el.querySelectorAll("[data-folder]")].filter((i) => i.value.trim()).map((i) => [i.dataset.folder, i.value.trim()]));
       s.allowedPlayerIds = [...el.querySelectorAll("[data-room]")].filter((c) => c.checked).map((c) => c.dataset.room);
       s.roomEmojis = Object.fromEntries([...el.querySelectorAll("[data-emoji]")].filter((i) => i.value.trim()).map((i) => [i.dataset.emoji, i.value.trim()]));
